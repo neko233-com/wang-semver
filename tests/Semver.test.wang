@@ -66,3 +66,23 @@ fn satisfies_caret_tilde_and_ranges() {
     any.Push("~1.2.0");
     Assert(semver.SatisfiesAny("1.2.8", any) && !semver.SatisfiesAny("3.0.0", any));
 }
+
+@Test
+fn satisfies_or_hyphen_and_wildcard_ranges() {
+    Assert(semver.Satisfies("2.1.0", "^1.0.0 || ^2.0.0"));
+    Assert(!semver.Satisfies("3.0.0", "^1.0.0 || ^2.0.0"));
+    Assert(semver.Satisfies("1.2.3", "1.2.x"));
+    Assert(semver.Satisfies("1.9.0", "1.x"));
+    Assert(!semver.Satisfies("2.0.0", "1.x"));
+    Assert(semver.Satisfies("1.5.0", "1.2.3 - 2.3.4"));
+    Assert(!semver.Satisfies("2.4.0", "1.2.3 - 2.3.4"));
+    Assert(semver.Satisfies("2.3.9", "1.2 - 2.3"));
+    Assert(!semver.Satisfies("2.4.0", "1.2 - 2.3"));
+}
+
+@Test
+fn prerelease_only_matches_same_tuple_comparator() {
+    Assert(!semver.Satisfies("1.3.0-beta", "^1.2.3"));
+    Assert(semver.Satisfies("1.2.3-beta.2", "^1.2.3-beta.1 || ^2.0.0"));
+    Assert(!semver.Satisfies("1.2.4-beta.1", "^1.2.3-beta.1"));
+}
