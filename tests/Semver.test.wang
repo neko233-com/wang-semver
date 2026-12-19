@@ -1,0 +1,44 @@
+import "../src/lib.wang" as semver;
+
+@Test
+fn parses_basic() {
+    let v = semver.Parse("1.2.3");
+    Assert(v.Ok);
+    AssertEq(v.Major, 1);
+    AssertEq(v.Minor, 2);
+    AssertEq(v.Patch, 3);
+    AssertEq(semver.Format(v), "1.2.3");
+}
+
+@Test
+fn parses_prefix_prerelease_and_build() {
+    let v = semver.Parse("v2.10.0-beta.2+exp.sha");
+    Assert(v.Ok);
+    AssertEq(v.Major, 2);
+    AssertEq(v.Minor, 10);
+    AssertEq(v.Prerelease, "beta.2");
+    AssertEq(semver.Format(v), "2.10.0-beta.2");
+}
+
+@Test
+fn rejects_invalid_shapes() {
+    Assert(!semver.IsValid("1.2"));
+    Assert(!semver.IsValid("1.2.x"));
+    Assert(!semver.IsValid("01.2.3"));
+    Assert(!semver.IsValid("1.2.3-"));
+}
+
+@Test
+fn compares_versions() {
+    Assert(semver.CompareText("1.2.3", "1.2.4") < 0);
+    Assert(semver.CompareText("2.0.0", "1.9.9") > 0);
+    AssertEq(semver.CompareText("1.2.3", "1.2.3"), 0);
+}
+
+@Test
+fn compares_prerelease_precedence() {
+    Assert(semver.CompareText("1.0.0-alpha", "1.0.0") < 0);
+    Assert(semver.CompareText("1.0.0-alpha.1", "1.0.0-alpha.beta") < 0);
+    Assert(semver.CompareText("1.0.0-beta.11", "1.0.0-beta.2") > 0);
+    Assert(semver.CompareText("1.0.0-rc.1", "1.0.0-beta.11") > 0);
+}
