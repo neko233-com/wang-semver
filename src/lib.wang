@@ -109,3 +109,113 @@ pub fn Format(v: SemVer) -> string {
     if (v.Prerelease != "") { out += "-" + v.Prerelease; }
     return out;
 }
+
+fn Make(major: int64, minor: int64, patch: int64) -> SemVer {
+    return new SemVer { Ok: true, Major: major, Minor: minor, Patch: patch, Prerelease: "" };
+}
+
+fn NormalizeConstraint(text: string) -> string {
+    var s: string = text.Trim();
+    s = s.Replace(",", " ");
+    return s;
+}
+
+fn BaseVersion(text: string) -> SemVer {
+    var body: string = text.Trim();
+    if (body.StartsWith("v")) { body = body.Substr(1, body.Len() - 1); }
+    let plus: int64 = body.IndexOf("+");
+    if (plus >= 0) { body = body.Substr(0, plus as int32); }
+    let dash: int64 = body.IndexOf("-");
+    if (dash >= 0) { body = body.Substr(0, dash as int32); }
+    let parts = body.Split(".");
+    var major: int64 = 0;
+    var minor: int64 = 0;
+    var patch: int64 = 0;
+    if (parts.Len() > 0 && parts.Get(0) != "") {
+        if (!Digits(parts.Get(0))) { return new SemVer { Ok: false, Major: 0, Minor: 0, Patch: 0, Prerelease: "" }; }
+        major = parts.Get(0).ToI64();
+    }
+    if (parts.Len() > 1 && parts.Get(1) != "") {
+        if (!Digits(parts.Get(1))) { return new SemVer { Ok: false, Major: 0, Minor: 0, Patch: 0, Prerelease: "" }; }
+        minor = parts.Get(1).ToI64();
+    }
+    if (parts.Len() > 2 && parts.Get(2) != "") {
+        if (!Digits(parts.Get(2))) { return new SemVer { Ok: false, Major: 0, Minor: 0, Patch: 0, Prerelease: "" }; }
+        patch = parts.Get(2).ToI64();
+    }
+    if (parts.Len() > 3) { return new SemVer { Ok: false, Major: 0, Minor: 0, Patch: 0, Prerelease: "" }; }
+    return new SemVer { Ok: true, Major: major, Minor: minor, Patch: patch, Prerelease: "" };
+}
+
+fn MatchToken(v: SemVer, token: string) -> bool {
+    let t: string = token.Trim();
+    if (t == "" || t == "*" || t == "x" || t == "X") { return true; }
+    if (t.StartsWith("^")) {
+        let base: SemVer = BaseVersion(t.Substr(1, t.Len() - 1));
+        if (!base.Ok) { return false; }
+        if (Compare(v, base) < 0) { return false; }
+        var upper: SemVer = Make(base.Major + 1, 0, 0);
+        if (base.Major == 0) {
+            if (base.Minor > 0) { upper = Make(0, base.Minor + 1, 0); }
+            else { upper = Make(0, 0, base.Patch + 1); }
+        }
+        return Compare(v, upper) < 0;
+    }
+    if (t.StartsWith("~")) {
+        let base: SemVer = BaseVersion(t.Substr(1, t.Len() - 1));
+        if (!base.Ok) { return false; }
+        if (Compare(v, base) < 0) { return false; }
+        // ~1 is <2.0.0, ~1.2 is <1.3.0, ~1.2.3 is <1.3.0.
+        if (t.Substr(1, t.Len() - 1).IndexOf(".") < 0) {
+            return Compare(v, Make(base.Major + 1, 0, 0)) < 0;
+        }
+        return Compare(v, Make(base.Major, base.Minor + 1, 0)) < 0;
+    }
+    if (t.StartsWith(">=")) {
+        let b: SemVer = BaseVersion(t.Substr(2, t.Len() - 2));
+        return b.Ok && Compare(v, b) >= 0;
+    }
+    if (t.StartsWith("<=")) {
+        let b: SemVer = BaseVersion(t.Substr(2, t.Len() - 2));
+        return b.Ok && Compare(v, b) <= 0;
+    }
+    if (t.StartsWith(">")) {
+        let b: SemVer = BaseVersion(t.Substr(1, t.Len() - 1));
+        return b.Ok && Compare(v, b) > 0;
+    }
+    if (t.StartsWith("<")) {
+        let b: SemVer = BaseVersion(t.Substr(1, t.Len() - 1));
+        return b.Ok && Compare(v, b) < 0;
+    }
+    if (t.StartsWith("=")) {
+        let exact: SemVer = Parse(t.Substr(1, t.Len() - 1));
+        return exact.Ok && Compare(v, exact) == 0;
+    }
+    let exact: SemVer = Parse(t);
+    return exact.Ok && Compare(v, exact) == 0;
+}
+
+// Supports '*'/'x', exact versions, comparison operators, ^ and ~ ranges,
+// and space/comma-separated AND clauses (for example ">=1.2.0 <2.0.0").
+pub fn Satisfies(version: string, constraint: string) -> bool {
+    let v: SemVer = Parse(version);
+    if (!v.Ok) { return false; }
+    let norm: string = NormalizeConstraint(constraint);
+    let words = norm.Split(" ");
+    var i: int64 = 0;
+    while (i < words.Len()) {
+        let w: string = words.Get(i as int32).Trim();
+        if (w != "" && !MatchToken(v, w)) { return false; }
+        i += 1;
+    }
+    return true;
+}
+
+pub fn SatisfiesAny(version: string, constraints: List<string>) -> bool {
+    var i: int64 = 0;
+    while (i < constraints.Len()) {
+        if (Satisfies(version, constraints.Get(i as int32))) { return true; }
+        i += 1;
+    }
+    return false;
+}
