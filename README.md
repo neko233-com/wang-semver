@@ -1,5 +1,7 @@
 # wang-semver
 
+English | [简体中文](README-CN.md)
+
 Semantic version parsing, formatting and precedence comparison for Wang.
 Pure Wang, no host bindings.
 
